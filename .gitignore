@@ -1,0 +1,13 @@
+# Local configuration and runtime data
+.env
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

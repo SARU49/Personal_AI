@@ -1,0 +1,3 @@
+# Ollama model used by TARA. Download it with: ollama pull qwen2.5:3b
+model:
+  name: qwen2.5:3b
