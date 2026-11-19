@@ -46,5 +46,5 @@ class VoiceSettings:
             if not isinstance(value, str) or (not value.strip() and key != 'wake_model'):
                 raise ValueError(f'Invalid voice.{key}')
             if value:
-                setattr(obj, key, str(root / value))
+                setattr(obj, key, str((root / value).resolve()))
         return obj

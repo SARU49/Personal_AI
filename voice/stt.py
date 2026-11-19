@@ -11,5 +11,5 @@ class WhisperSTT:
 
     def transcribe(self, audio) -> str:
         segments, _ = self.model.transcribe(audio, language='en', beam_size=1,
-                                             condition_on_previous_text=False)
+                                             condition_on_previous_text=False, initial_prompt='Hey TARA, Boss.')
         return ' '.join(s.text.strip() for s in segments).strip()
