@@ -12,7 +12,13 @@ Personal AI Intelligence System · Beyond Intelligence. Beyond Limits.
 
 <!-- coderabbit-ai-generated-section:v1:1d4918b8e4cef31d77a8c6dcdf58458bff30a7f9dba8fc3483e674d8945ec382 -->
 
-Phase 2 adds local tools, backend permissions, and an audit log alongside Phase 1 streaming chat and SQLite memory. Voice and the desktop interface come in later phases.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fb6fb6d840d9904d7b781fedc99a3c8a98a5bf00707130a0f9ee04d322fa142a -->
+
+Phase 3 adds optional local voice, audition WAV generation, wake gating and interruptible speech. See [VOICE.md](VOICE.md) for installation, licenses, measurements and Windows acceptance. Phase 0–2 commands remain available without voice dependencies. The desktop interface comes in the UI track.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

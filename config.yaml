@@ -13,3 +13,21 @@ chat:
 # Every tool request and outcome is written locally; failure to log blocks execution.
 tools:
   audit_path: data/audit.jsonl
+
+# Optional Phase 3; assets are provisioned explicitly, never downloaded in voice mode.
+voice:
+  engine: kokoro # set piper explicitly if Kokoro is unavailable/too slow
+  primary: af_heart # provisional candidate; swap with alternate after audition
+  alternate: bf_emma
+  speed: 1.0
+  stt_model: data/models/faster-whisper-base.en
+  kokoro_model: data/models/kokoro-v1.0.onnx
+  kokoro_voices: data/models/voices-v1.0.bin
+  piper_model: data/models/en_GB-jenny_dioco-medium.onnx
+  wake_model: '' # custom Hey TARA ONNX; empty uses local Whisper phrase gate
+  wake_threshold: 0.5
+  rms_threshold: 0.015
+  silence_seconds: 0.56
+  max_seconds: 15.0
+  input_device: null # sounddevice index, null = OS default
+  output_device: null
