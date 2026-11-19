@@ -12,6 +12,7 @@ from typing import Any
 import yaml
 
 from core.brain import Brain, BrainError
+from core.tools import ToolService, default_registry
 from core.memory import Memory
 from core.hardware import GIB, detect_hardware, recommend_model
 
@@ -97,6 +98,25 @@ def chat_settings(config: dict) -> tuple[str, Path, int, int, int]:
     return title.strip(), CONFIG_PATH.parent / Path(path), *values
 
 
+def tool_settings(config: dict) -> Path:
+    """Validate the local append-only audit destination."""
+    settings = config.get("tools", {})
+    if not isinstance(settings, dict):
+        raise ValueError("tools must be a mapping")
+    path = settings.get("audit_path", "data/audit.jsonl")
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("tools.audit_path must be a nonempty path")
+    return CONFIG_PATH.parent / path
+
+
+def confirm_tool(prompt: str) -> bool:
+    """Only an explicit terminal yes grants one action; no persistent approvals."""
+    try:
+        return input("\n" + prompt).strip().lower() in {"y", "yes"}
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def run_chat(brain: Brain) -> None:
     """Read terminal messages until the user exits."""
     print("TARA local chat. Type /quit to exit; memory is stored locally.")
@@ -153,7 +173,8 @@ def main() -> int:
                 memory.backup(args.backup_memory)
                 print(f"Memory backed up to {args.backup_memory}")
             else:
-                run_chat(Brain(model, title, memory, history_limit, fact_limit, timeout))
+                tools = ToolService(default_registry(), tool_settings(config), confirm_tool)
+                run_chat(Brain(model, title, memory, history_limit, fact_limit, timeout, tools))
         finally:
             memory.close()
     except (OSError, ValueError, sqlite3.Error, yaml.YAMLError) as exc:

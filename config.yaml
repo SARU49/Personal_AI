@@ -9,3 +9,7 @@ chat:
   history_messages: 20 # even number of recent messages
   memory_facts: 100
   timeout_seconds: 120
+
+# Every tool request and outcome is written locally; failure to log blocks execution.
+tools:
+  audit_path: data/audit.jsonl

@@ -8,7 +8,13 @@ Personal AI Intelligence System · Beyond Intelligence. Beyond Limits.
 
 <!-- coderabbit-ai-generated-section:v1:6af6364e43f4441d393b65e23ab0e5d89d974fe7427a09c9bdb088414da37251 -->
 
-Phase 1 adds local terminal chat, streaming replies, conversation history, and SQLite memory. Voice, tools and the desktop interface come in later phases.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1d4918b8e4cef31d77a8c6dcdf58458bff30a7f9dba8fc3483e674d8945ec382 -->
+
+Phase 2 adds local tools, backend permissions, and an audit log alongside Phase 1 streaming chat and SQLite memory. Voice and the desktop interface come in later phases.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -99,4 +105,44 @@ Run the local checks with:
 - **Long paths or access errors:** use a short writable folder such as `C:\TARA`, rather than a protected system directory. VS Code can open that folder without administrator privileges.
 - **WebView2 and audio:** these are not needed in Phase 0. Later UI and voice phases will check WebView2, audio devices and drivers when those features are implemented.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:92d73cd7dd62f48887b0dbbb7e96baaa1be31cabeb3eccf8f5f21aa4ce343b3b -->
+
 Configuration lives in `config.yaml`; future secrets belong in a local `.env`, which is ignored by Git. The included `.env.example` contains no credentials. Data stored under `data/` is also ignored.
+
+## Phase 2: tools and permissions
+
+Start with `.\.venv\Scripts\python.exe main.py` in PowerShell. Try `what time is it?`, `how's my battery?`, `system status`, `open notepad`, and `open calculator`. Optional `please` and launch/start are supported. Tool replies are JSON with real readings; battery `null` means no sensor. CPU percent is a nonblocking sample and can initially be zero.
+
+Opening an app asks for the exact action and source. Enter `y` or `yes` to approve that one call; Enter or anything else denies it. Test denial first, then approve Notepad and check it opens. Fixed System32 executables run without a shell. Arbitrary programs, command lines, paths, and extra arguments are rejected. Process creation does not prove a window appeared. Windows application policies or missing executables can cause an audited error. No administrator rights are needed.
+
+SAFE queries run immediately. CONFIRM always asks. BLOCKED remains terminal even with approval. `ToolService` validates arguments before authorization. The decorator registry publishes JSON function schemas; its validator supports object schemas with string/enum properties and rejects extra arguments. Extend validation before introducing new schema types.
+
+Audit requests and outcomes are JSON lines at `tools.audit_path` (default `data/audit.jsonl`, relative to the project). Inspect with `Get-Content .\data\audit.jsonl`. Entries share an ID and include UTC time, arguments, source, status, and results/errors. The request must be durably written before execution. A crash or failed final write can leave an unknown outcome: check the app before retrying. Audit/history data is plaintext, locally readable, and not tamper-proof. Archive the log manually with TARA stopped. No memory schema migration is needed.
+
+### Reliability and injection checks
+
+Terminal chat uses a conservative full-message intent router. Unsupported phrasing becomes ordinary model chat and cannot execute actions. The constrained fallback is enabled from the start because native reliability has not been measured on the laptop. Model replies, saved history, and memories cannot dispatch tools. Tool replies bypass the model; their displayed first-token number measures response readiness (including approval), not LLM latency. Fact extraction is skipped for tool requests. Ordinary chat keeps streaming and extraction.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m core.tool_benchmark
+```
+
+The benchmark evaluates 30 prompts in `tests/tool_prompts.json`, including negative requests and malicious email/web content. It separately reports exact tool/argument selection for the constrained router and native function calling by the configured Ollama model. It never executes proposals. Invalid proposals count as misses; connection failures produce an incomplete benchmark. Below 90% native accuracy, retain the constrained fallback.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f31cf7f70e74057452d7a5cf646f8336dbf5d8b3475eed58312658b7b29c4b6e -->
+
+Cloud results: **33 tests passed; constrained router 30/30 (100%)**.
+
+<!-- /coderabbit-ai-generated:v1 --> Native qwen2.5:3b accuracy and laptop latency are **unmeasured** because no Ollama is listening in the cloud sandbox. The corpus score does not establish accuracy for arbitrary wording. Start Ollama on the laptop and run the benchmark above.
+
+Injection tests cover malicious email/web text, escaped data delimiters, SAFE escalation to CONFIRM, and BLOCKED precedence. `Brain.respond(..., source=Source(name, untrusted=True))` wraps documents as untrusted data. `ToolService.execute` enforces the caller-owned source. Future ingestion integrations must propagate provenance instead of accepting model-supplied source labels. Email/web ingestion is a later phase.
+
+Before approving Phase 2, run the suite and benchmark on Windows, verify Notepad denial/approval, inspect audit entries, check battery/time readings, and repeat Phase 1 restart/recall. Voice and UI remain later phases.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
