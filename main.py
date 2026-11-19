@@ -1,15 +1,18 @@
-"""TARA Phase 0 hardware check."""
+"""TARA terminal chat, memory maintenance, and hardware check."""
 
 from __future__ import annotations
 
 import argparse
 import logging
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from core.brain import Brain, BrainError
+from core.memory import Memory
 from core.hardware import GIB, detect_hardware, recommend_model
 
 LOGGER = logging.getLogger(__name__)
@@ -49,14 +52,22 @@ class UniqueKeyLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
-def configured_model(path: Path = CONFIG_PATH) -> str:
-    """Read and validate the configured Ollama model name."""
+def load_config(path: Path = CONFIG_PATH) -> dict:
+    """Read safe, unambiguous YAML configuration."""
     with path.open(encoding="utf-8") as config_file:
         try:
             config = yaml.load(config_file, Loader=UniqueKeyLoader)
         except (IndexError, ValueError, TypeError, OverflowError, KeyError, AttributeError) as exc:
             raise ValueError("invalid YAML scalar in configuration") from exc
-    if not isinstance(config, dict) or not isinstance(config.get("model"), dict):
+    if not isinstance(config, dict):
+        raise ValueError("config.yaml must contain a mapping")
+    return config
+
+
+def configured_model(path: Path = CONFIG_PATH) -> str:
+    """Read and validate the configured Ollama model name."""
+    config = load_config(path)
+    if not isinstance(config.get("model"), dict):
         raise ValueError("config.yaml must contain a model mapping with a name")
     model = config["model"].get("name")
     if not isinstance(model, str) or not model.strip():
@@ -64,14 +75,95 @@ def configured_model(path: Path = CONFIG_PATH) -> str:
     return model.strip()
 
 
+def chat_settings(config: dict) -> tuple[str, Path, int, int, int]:
+    """Validate optional chat settings; resolve relative paths against the project."""
+    chat = config.get("chat", {})
+    if not isinstance(chat, dict):
+        raise ValueError("chat must be a mapping")
+    title = chat.get("user_title", "Boss")
+    path = chat.get("memory_path", "data/memory.db")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("chat.user_title must be a nonempty string")
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("chat.memory_path must be a nonempty path")
+    values = []
+    for name, default, maximum in (("history_messages", 20, 200), ("memory_facts", 100, 1000), ("timeout_seconds", 120, 3600)):
+        value = chat.get(name, default)
+        if type(value) is not int or not 1 <= value <= maximum:
+            raise ValueError(f"chat.{name} must be an integer between 1 and {maximum}")
+        values.append(value)
+    if values[0] % 2:
+        raise ValueError("chat.history_messages must be even to preserve complete turns")
+    return title.strip(), CONFIG_PATH.parent / Path(path), *values
+
+
+def run_chat(brain: Brain) -> None:
+    """Read terminal messages until the user exits."""
+    print("TARA local chat. Type /quit to exit; memory is stored locally.")
+    while True:
+        try:
+            user = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nGoodbye.")
+            return
+        if user.lower() in ("/quit", "/exit"):
+            print("Goodbye.")
+            return
+        if not user:
+            continue
+        print("TARA: ", end="", flush=True)
+        try:
+            latency = brain.respond(user, lambda token: print(token, end="", flush=True))
+            print(f"\n[First token: {latency:.3f} s]")
+            try:
+                brain.extract_facts(user)
+            except BrainError as exc:
+                print(f"Memory extraction failed; conversation was saved: {exc}", file=sys.stderr)
+            except KeyboardInterrupt:
+                print("\nMemory extraction interrupted; conversation was saved.")
+        except BrainError as exc:
+            print(f"\nChat failed: {exc}", file=sys.stderr)
+        except KeyboardInterrupt:
+            print("\nInterrupted. The incomplete turn was not saved.")
+
+
 def main() -> int:
-    """Print detected hardware and the configured and suggested models."""
-    parser = argparse.ArgumentParser(description="TARA setup and hardware check")
-    parser.add_argument("--check", action="store_true", help="print hardware and model information")
+    """Run chat, export/backup memory, or print hardware information."""
+    parser = argparse.ArgumentParser(description="TARA local assistant")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--check", action="store_true", help="print hardware and model information")
+    actions.add_argument("--export-memory", type=Path, metavar="FILE", help="export memory to a new JSON file")
+    actions.add_argument("--backup-memory", type=Path, metavar="FILE", help="back up memory to a new SQLite file")
     args = parser.parse_args()
-    if not args.check:
-        parser.print_help()
-        return 0
+    if args.check:
+        return hardware_check()
+    try:
+        config = load_config()
+        model = configured_model()
+        title, path, history_limit, fact_limit, timeout = chat_settings(config)
+        destination = args.export_memory or args.backup_memory
+        if destination and not path.exists():
+            raise ValueError(f"Memory database does not exist: {path}")
+        memory = Memory(path)
+        try:
+            if args.export_memory:
+                memory.export(args.export_memory)
+                print(f"Memory exported to {args.export_memory}")
+            elif args.backup_memory:
+                memory.backup(args.backup_memory)
+                print(f"Memory backed up to {args.backup_memory}")
+            else:
+                run_chat(Brain(model, title, memory, history_limit, fact_limit, timeout))
+        finally:
+            memory.close()
+    except (OSError, ValueError, sqlite3.Error, yaml.YAMLError) as exc:
+        LOGGER.error("TARA failed: %s", exc)
+        return 1
+    return 0
+
+
+def hardware_check() -> int:
+    """Print detected hardware and the configured and suggested models."""
     try:
         model = configured_model()
         hardware = detect_hardware()

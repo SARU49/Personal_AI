@@ -4,7 +4,13 @@
 
 Personal AI Intelligence System · Beyond Intelligence. Beyond Limits.
 
-Phase 0 provides a local hardware check and a starting Ollama model recommendation. Chat, voice, tools and the desktop interface come in later phases.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6af6364e43f4441d393b65e23ab0e5d89d974fe7427a09c9bdb088414da37251 -->
+
+Phase 1 adds local terminal chat, streaming replies, conversation history, and SQLite memory. Voice, tools and the desktop interface come in later phases.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Windows 11 setup
 
@@ -34,7 +40,46 @@ Phase 0 provides a local hardware check and a starting Ollama model recommendati
 
    The first command downloads the model from the internet. The second prompt is processed locally by Ollama. If you change `model.name` in `config.yaml`, substitute that same model name in both commands. Nothing in the Phase 0 checker downloads, starts, or verifies Ollama.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:00338607f2b444a46278f3859311f562857fbfbea2c0f3ded11b96b9a20ad5ab -->
+
+## Phase 1: terminal chat and memory
+
+Start Ollama and ensure the model in `config.yaml` is installed. From the project folder in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+Type messages and press Enter. Replies stream as they arrive. Type `/quit` or press Ctrl+D (on Windows, Ctrl+Z then Enter) to exit. `chat.user_title` defaults to `Boss`; the title, memory path, history size, fact limit and request timeout are configurable in `config.yaml`. Relative memory paths are resolved from the project folder. The default is `data/memory.db`.
+
+After each completed reply, TARA prints the time from sending the chat request to receiving the first nonempty token. This includes local Ollama startup/model loading for that request and excludes subsequent fact extraction. Compare the number with the under 2 second target, using both a cold start and several warm requests. The first request may be slower. If it misses, try a smaller model or a shorter history/fact limit and measure again. Model-generated fact extraction runs after each reply and can delay the next prompt; extraction may miss or misinterpret details. Conversation history is also saved. Only the configured number of recent messages and facts are included in each request, so recall is not guaranteed indefinitely.
+
+**Acceptance:** tell TARA `My name is Sam and I like tea` (use your own details), exit, restart, and ask `What is my name and what do I like?` Check the response against what you said and record the displayed first-token time. Test after enough additional turns to exceed `history_messages` to exercise extracted facts. Results depend on the installed model.
+
+### Export, backup, and restore
+
+Exit chat before restoring a database. Export and backup require a pre-existing database and refuse to overwrite a file. Use paths in a private, writable folder:
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d0a0ab2a0125950ccf625c5a224499cf01122333664cd532d24f01d0f2b1ef30 -->
+
+```powershell
+.\.venv\Scripts\python.exe main.py --export-memory .\data\memory-export.json
+.\.venv\Scripts\python.exe main.py --backup-memory .\data\memory-backup.db
+```
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+The JSON export is for inspection; the SQLite backup is the restore/rollback copy. Both contain personal information in plaintext, as does the database. Secure them using Windows file permissions and remove unwanted copies. To restore, stop TARA, preserve the current database under another name, then copy `memory-backup.db` to `data\memory.db` (or the configured memory path). Do not replace an open database. Before any future schema change, make a fresh backup; to roll back, restore that backup along with the matching version of TARA. This release refuses unknown schema versions rather than migrating them.
+
+If Ollama is stopped, the model is missing, a stream is interrupted, or the disk is full, TARA reports the error. An incomplete reply is not saved. If fact extraction fails, the completed conversation remains saved and a warning is shown; retry the fact in a later message. Terminal input is sent only to Ollama on `127.0.0.1:11434` and stored locally. There is no online fallback in this phase.
+
 ## Acceptance test
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 `main.py --check` should print your actual hardware, a recommendation, and the configured model. On the intended Ryzen 7 / RTX 3050 6 GB laptop with 16 GB RAM, the expected recommendation is `qwen2.5:3b`. The Ollama command should print a model-generated greeting. A successful hardware check alone does not establish that the model is installed or can respond. Recommendations use total memory, not current free memory; context size, driver overhead, and other applications affect fit and speed.
 
