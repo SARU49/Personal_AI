@@ -1,3 +1,11 @@
 # Ollama model used by TARA. Download it with: ollama pull qwen2.5:3b
 model:
   name: qwen2.5:3b
+
+# Terminal chat and local memory settings.
+chat:
+  user_title: Boss
+  memory_path: data/memory.db
+  history_messages: 20 # even number of recent messages
+  memory_facts: 100
+  timeout_seconds: 120
