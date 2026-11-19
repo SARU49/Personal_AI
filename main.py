@@ -156,6 +156,7 @@ def main() -> int:
     actions.add_argument("--backup-memory", type=Path, metavar="FILE", help="back up memory to a new SQLite file")
     actions.add_argument("--voice", action="store_true", help="local wake-gated voice session")
     actions.add_argument("--voice-audition", type=Path, metavar="NEW_DIRECTORY", help="generate voice comparison WAVs")
+    actions.add_argument("--backup-tasks", type=Path, metavar="FILE", help="back up task database")
     args = parser.parse_args()
     if args.check:
         return hardware_check()
@@ -166,6 +167,15 @@ def main() -> int:
             from voice.audition import audition
             audition(VoiceSettings.load(config, CONFIG_PATH.parent), args.voice_audition)
             print(f"Audition saved to {args.voice_audition}")
+            return 0
+        from core.scheduler import TaskStore, TaskScheduler
+        from tools.reminders import register_tasks, task_settings
+        task_path, poll_seconds = task_settings(config, CONFIG_PATH.parent)
+        if args.backup_tasks:
+            if not task_path.exists():
+                raise ValueError('Task database does not exist')
+            TaskStore(task_path).backup(args.backup_tasks)
+            print(f'Tasks backed up to {args.backup_tasks}')
             return 0
         model = configured_model()
         title, path, history_limit, fact_limit, timeout = chat_settings(config)
@@ -182,16 +192,23 @@ def main() -> int:
                 print(f"Memory backed up to {args.backup_memory}")
             else:
                 tools = ToolService(default_registry(), tool_settings(config), confirm_tool)
+                store = TaskStore(task_path)
+                register_tasks(tools.registry, store)
+                scheduler = TaskScheduler(store, tools._audit, lambda text: print(f'\nTARA: {text}', flush=True), poll_seconds)
                 brain = Brain(model, title, memory, history_limit, fact_limit, timeout, tools)
                 if args.voice:
                     from voice.settings import VoiceSettings
                     from voice.session import run_voice
                     try:
-                        run_voice(brain, VoiceSettings.load(config, CONFIG_PATH.parent))
+                        run_voice(brain, VoiceSettings.load(config, CONFIG_PATH.parent), scheduler)
                     except Exception as exc:
                         raise RuntimeError(f"Voice unavailable: {exc}. Use main.py for text mode; see VOICE.md") from exc
                 else:
-                    run_chat(brain)
+                    scheduler.start()
+                    try:
+                        run_chat(brain)
+                    finally:
+                        scheduler.stop()
         finally:
             memory.close()
     except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, yaml.YAMLError) as exc:
