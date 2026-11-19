@@ -154,11 +154,19 @@ def main() -> int:
     actions.add_argument("--check", action="store_true", help="print hardware and model information")
     actions.add_argument("--export-memory", type=Path, metavar="FILE", help="export memory to a new JSON file")
     actions.add_argument("--backup-memory", type=Path, metavar="FILE", help="back up memory to a new SQLite file")
+    actions.add_argument("--voice", action="store_true", help="local wake-gated voice session")
+    actions.add_argument("--voice-audition", type=Path, metavar="NEW_DIRECTORY", help="generate voice comparison WAVs")
     args = parser.parse_args()
     if args.check:
         return hardware_check()
     try:
         config = load_config()
+        if args.voice_audition:
+            from voice.settings import VoiceSettings
+            from voice.audition import audition
+            audition(VoiceSettings.load(config, CONFIG_PATH.parent), args.voice_audition)
+            print(f"Audition saved to {args.voice_audition}")
+            return 0
         model = configured_model()
         title, path, history_limit, fact_limit, timeout = chat_settings(config)
         destination = args.export_memory or args.backup_memory
@@ -174,10 +182,19 @@ def main() -> int:
                 print(f"Memory backed up to {args.backup_memory}")
             else:
                 tools = ToolService(default_registry(), tool_settings(config), confirm_tool)
-                run_chat(Brain(model, title, memory, history_limit, fact_limit, timeout, tools))
+                brain = Brain(model, title, memory, history_limit, fact_limit, timeout, tools)
+                if args.voice:
+                    from voice.settings import VoiceSettings
+                    from voice.session import run_voice
+                    try:
+                        run_voice(brain, VoiceSettings.load(config, CONFIG_PATH.parent))
+                    except Exception as exc:
+                        raise RuntimeError(f"Voice unavailable: {exc}. Use main.py for text mode; see VOICE.md") from exc
+                else:
+                    run_chat(brain)
         finally:
             memory.close()
-    except (OSError, ValueError, sqlite3.Error, yaml.YAMLError) as exc:
+    except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, yaml.YAMLError) as exc:
         LOGGER.error("TARA failed: %s", exc)
         return 1
     return 0
