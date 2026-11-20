@@ -48,5 +48,5 @@ class DigestSettings:
             value = getattr(obj, key)
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f'Invalid digest.{key}: expected {low}..{high}')
-        obj.output_path = str(root / obj.output_path)
+        obj.output_path = (root / obj.output_path).as_posix()
         return obj
