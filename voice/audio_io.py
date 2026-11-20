@@ -11,6 +11,7 @@ class AudioIO:
     def __init__(self, settings):
         import sounddevice as sd
         self.sd, self.settings = sd, settings
+        self.output_until = 0.0
         sd.check_input_settings(device=settings.input_device, channels=1, samplerate=RATE, dtype='int16')
         sd.check_output_settings(device=settings.output_device, channels=1, samplerate=24000, dtype='float32')
 
@@ -28,6 +29,12 @@ class AudioIO:
                 pcm, overflow = stream.read(FRAME)
                 if overflow:
                     raise RuntimeError('Microphone overflow; reduce system load')
+                if time.monotonic() < self.output_until:
+                    frames.clear()
+                    pre.clear()
+                    active, silent, last_voice = False, 0.0, None
+                    waiting_since = time.perf_counter()
+                    continue
                 pcm = pcm[:, 0].copy()
                 stamp = time.perf_counter()
                 if wake is not None:
@@ -56,14 +63,18 @@ class AudioIO:
 
     def play(self, samples, rate, cancel, on_start=lambda: None):
         """Write short blocks; stop requests take effect within one output block."""
-        with self.sd.OutputStream(samplerate=rate, channels=1, dtype='float32',
-                                  device=self.settings.output_device) as stream:
-            started = False
-            for offset in range(0, len(samples), max(1, rate // 50)):
-                if cancel.is_set():
-                    stream.abort()
-                    return
-                if not started:
-                    on_start()
-                    started = True
-                stream.write(np.asarray(samples[offset:offset + rate // 50], dtype=np.float32).reshape(-1, 1))
+        self.output_until = time.monotonic() + len(samples) / rate + 0.5
+        try:
+            with self.sd.OutputStream(samplerate=rate, channels=1, dtype='float32',
+                                      device=self.settings.output_device) as stream:
+                started = False
+                for offset in range(0, len(samples), max(1, rate // 50)):
+                    if cancel.is_set():
+                        stream.abort()
+                        return
+                    if not started:
+                        on_start()
+                        started = True
+                    stream.write(np.asarray(samples[offset:offset + rate // 50], dtype=np.float32).reshape(-1, 1))
+        finally:
+            self.output_until = time.monotonic() + 0.5
