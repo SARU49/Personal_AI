@@ -113,23 +113,64 @@ class Brain:
         self.memory.save_turn(user, "".join(parts))
         return first_token
 
+    @staticmethod
+    def _parse_facts_payload(raw_content: str) -> list[str]:
+        if not isinstance(raw_content, str):
+            raise ValueError("extraction response must be a string")
+        text = raw_content.strip()
+        if not text:
+            return []
+        if text.startswith("```"):
+            lines = text.splitlines()
+            if lines and lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            text = "\n".join(lines).strip()
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            start = text.find("{")
+            end = text.rfind("}")
+            if start == -1 or end == -1 or end <= start:
+                raise
+            parsed = json.loads(text[start : end + 1])
+        if not isinstance(parsed, dict):
+            raise ValueError("extraction payload must be a JSON object")
+        if "facts" not in parsed or parsed["facts"] is None:
+            return []
+        facts = parsed["facts"]
+        if not isinstance(facts, list) or any(not isinstance(f, str) for f in facts):
+            raise ValueError("facts must be a list of strings")
+        return [f.strip() for f in facts if f.strip()]
+
     def extract_facts(self, user: str) -> None:
         """Extract explicit personal facts after saving the conversation."""
         if self.tools and route_intent(user):
             return
-        payload = {"model": self.model, "stream": False, "format": "json", "messages": [
-            {"role": "system", "content": EXTRACTION_PROMPT},
-            {"role": "user", "content": user},
-        ]}
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "format": "json",
+            "options": {"temperature": 0},
+            "messages": [
+                {"role": "system", "content": EXTRACTION_PROMPT},
+                {"role": "user", "content": user},
+            ],
+        }
         try:
             with self._request(payload) as response:
                 result = json.load(response)
+            if not isinstance(result, dict):
+                raise ValueError("invalid extraction response object")
             if result.get("error"):
                 raise BrainError(f"Ollama error: {result['error']}")
-            parsed = json.loads(result["message"]["content"])
-            facts = parsed["facts"]
-            if not isinstance(facts, list) or any(not isinstance(f, str) for f in facts):
-                raise ValueError("facts must be a list of strings")
-            self.memory.save_facts([f.strip() for f in facts if f.strip()])
+            message = result.get("message")
+            if not isinstance(message, dict):
+                raise ValueError("missing message in extraction response")
+            facts = self._parse_facts_payload(message.get("content", ""))
+            self.memory.save_facts(facts)
+        except BrainError:
+            raise
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             raise BrainError(f"Could not extract memories: {exc}") from exc
