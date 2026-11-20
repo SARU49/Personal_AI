@@ -31,8 +31,3 @@ voice:
   max_seconds: 15.0
   input_device: 1 # sounddevice index, null = OS default
   output_device: 4
-
-# Persistent one-shot assistant tasks. Overdue items fire when TARA next runs.
-tasks:
-  database_path: data/tasks.db
-  poll_seconds: 1

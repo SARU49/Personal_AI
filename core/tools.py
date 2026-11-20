@@ -115,10 +115,6 @@ class ToolService:
 
 def route_intent(text: str) -> tuple[str, dict] | None:
     """Conservative full-message grammar; prose/quoted documents cannot issue commands."""
-    from tools.reminders import route_task
-    task = route_task(text)
-    if task:
-        return task
     text = text.strip().lower().rstrip("?.!").strip()
     text = re.sub(r"^please\s+", "", text)
     match = re.fullmatch(r"(?:open|launch|start) (?:the )?(notepad|calculator)(?: app)?", text)
