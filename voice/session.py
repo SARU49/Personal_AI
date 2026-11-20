@@ -1,9 +1,8 @@
 """Voice orchestration through the existing Brain and permission boundary."""
-from contextlib import nullcontext
 import json
 import re
 import time
-from threading import Event, RLock
+from threading import Event
 from core.brain import BrainError
 from voice.wakeword import wake_command
 
@@ -21,7 +20,7 @@ def spoken_text(text: str) -> str:
     return json.dumps(result.get('result'), ensure_ascii=False)
 
 
-def respond(brain, text, speech, audio, ended, report=print, speech_lock=None):
+def respond(brain, text, speech, audio, ended, report=print):
     """Speak bounded chunks as tokens arrive; cancellation propagates to Brain."""
     pending = ''
     first = True
@@ -29,15 +28,14 @@ def respond(brain, text, speech, audio, ended, report=print, speech_lock=None):
 
     def say(chunk):
         nonlocal first
-        with speech_lock if speech_lock is not None else nullcontext():
-            samples, rate = speech.synthesize(spoken_text(chunk))
-            def started():
-                nonlocal first
-                if first:
-                    report(json.dumps({'speech_start_seconds': time.perf_counter() - ended,
-                                       'target_seconds': 3, 'includes_endpointing': True}))
-                    first = False
-            audio.play(samples, rate, cancel, started)
+        samples, rate = speech.synthesize(spoken_text(chunk))
+        def started():
+            nonlocal first
+            if first:
+                report(json.dumps({'speech_start_seconds': time.perf_counter() - ended,
+                                   'target_seconds': 3, 'includes_endpointing': True}))
+                first = False
+        audio.play(samples, rate, cancel, started)
 
     def token(value):
         nonlocal pending
@@ -62,7 +60,7 @@ def respond(brain, text, speech, audio, ended, report=print, speech_lock=None):
         report(f'Memory extraction failed; completed turn remains saved: {exc}')
 
 
-def run_voice(brain, settings, scheduler=None):
+def run_voice(brain, settings):
     """Continuously accept wake-prefixed direct speech; never use speech as approval."""
     from voice.audio_io import AudioIO
     from voice.stt import WhisperSTT
@@ -73,15 +71,6 @@ def run_voice(brain, settings, scheduler=None):
     print('Local voice ready. Say Hey TARA followed by a command. Ctrl+C stops speech; Ctrl+C while listening exits.')
     if wake is None:
         print('Whisper phrase gate active: detection waits for end of utterance; custom openWakeWord is faster.')
-    speech_lock = RLock()
-    def notify(text):
-        with speech_lock:
-            print(f'\nTARA: {text}', flush=True)
-            samples, rate = speech.synthesize(text)
-            audio.play(samples, rate, Event())
-    if scheduler:
-        scheduler.notify = notify
-        scheduler.start()
     armed = False
     try:
         while True:
@@ -106,12 +95,8 @@ def run_voice(brain, settings, scheduler=None):
             armed = False
             command = wake_command(command) if wake_command(command) is not None else command
             try:
-                respond(brain, command, speech, audio, ended, speech_lock=speech_lock)
+                respond(brain, command, speech, audio, ended)
             except BrainError as exc:
                 print(f'Voice response failed: {exc}')
     except KeyboardInterrupt:
         print('\nVoice stopped.')
-
-    finally:
-        if scheduler:
-            scheduler.stop()
