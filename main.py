@@ -156,11 +156,23 @@ def main() -> int:
     actions.add_argument("--backup-memory", type=Path, metavar="FILE", help="back up memory to a new SQLite file")
     actions.add_argument("--voice", action="store_true", help="local wake-gated voice session")
     actions.add_argument("--voice-audition", type=Path, metavar="NEW_DIRECTORY", help="generate voice comparison WAVs")
+    actions.add_argument("--digest", action="store_true", help="generate, save and play the morning digest")
+    actions.add_argument("--worker", action="store_true", help="run the daily digest scheduler")
     args = parser.parse_args()
     if args.check:
         return hardware_check()
     try:
+        from dotenv import load_dotenv
+        load_dotenv(CONFIG_PATH.parent / ".env", override=False)
         config = load_config()
+        if args.digest:
+            from modes.digest import run_digest
+            print(f"Digest saved to {run_digest(config, CONFIG_PATH.parent)}")
+            return 0
+        if args.worker:
+            from core.scheduler import run_worker
+            run_worker(config, CONFIG_PATH.parent)
+            return 0
         if args.voice_audition:
             from voice.settings import VoiceSettings
             from voice.audition import audition

@@ -31,3 +31,18 @@ voice:
   max_seconds: 15.0
   input_device: 1 # sounddevice index, null = OS default
   output_device: 4
+
+# Phase 5: HTTPS read-only sources; all speech synthesis remains local.
+digest:
+  sources: [weather, rss, calendar, gmail] # use [] for offline status-only briefing
+  feeds: [] # HTTPS RSS/Atom URLs, max 10
+  city: '' # e.g. London; sent to Open-Meteo only when configured
+  calendar_id: primary
+  schedule_enabled: false
+  schedule_time: '07:30'
+  timezone: UTC # IANA name; worker must be running
+  target_seconds: 120
+  words_per_minute: 135 # at voice.speed=1; default target = 270 words
+  output_path: data/digest.wav # replaced atomically on every successful run
+  timeout_seconds: 5 # per HTTP request
+  max_items: 5 # per source
